@@ -1,14 +1,18 @@
 """
 ISM2411 Capstone — Finance Analysis
 Author: Parnian Rezapour
-Date: [Submission Date]
+Date: December 6, 2026
 
 Business Questions:
 1. Does the lender’s higher pricing for borrowers with lower credit scores actually offset their higher default risk and losses?
 2. Which industries create the greatest credit risk, and is that risk driven more by how often borrowers default or by how much is lost when they do?
 3. How concentrated are the lender’s default losses in its largest loan exposures?
 
-AI Disclosure: [To be finalized before submission]
+AI Disclosure: ChatGPT was used for assistance with pandas and
+Matplotlib syntax and calculation verification. I also
+used it interactively, asking it to pose questions about what I
+wanted to explore in the dataset and to review my reasoning
+throughout the analysis.
 """
 
 import pandas as pd
@@ -801,3 +805,8 @@ plt.show()
 # respectively, indicate that neither group generated
 # disproportionately high default losses relative to its share
 # of original lending.
+
+# ── 8. SAVE CLEAN DATA ────────────────────────────────────────
+
+df.to_csv("data/clean_data.csv", index=False)
+print("\nCapstone complete. Clean data saved to data/clean_data.csv")
