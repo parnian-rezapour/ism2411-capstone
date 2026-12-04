@@ -464,3 +464,195 @@ plt.show()
 # 650, the lender recorded a net loss of 3.30% of original loan
 # amounts, compared with a net profit of 1.91% for borrowers
 # with scores of 750 or higher, who were charged only 7.19%.
+
+# ── 6. BUSINESS QUESTION 2 ────────────────────────────────────
+# Which industries create the greatest credit risk, and is that
+# risk driven more by how often borrowers default or by how
+# much is lost when they do?
+
+# Aggregate loan counts, defaults, loan amounts, and default
+# losses by industry using the entire cleaned portfolio.
+q2_summary = (
+df.groupby("industry")
+.agg(
+loan_count=("loan_id", "count"),
+default_count=("default_flag", "sum"),
+total_loan_amount=("loan_amount", "sum"),
+total_default_loss=("default_loss", "sum")
+)
+.reset_index()
+)
+
+# Measure default frequency as a percentage of all loans
+# within each industry.
+q2_summary["observed_default_rate"] = (
+q2_summary["default_count"]
+/ q2_summary["loan_count"] * 100
+)
+
+# Measure loss severity as the average dollar loss per default.
+# Severity is undefined for an industry with no defaults.
+q2_summary["average_loss_per_default"] = (
+q2_summary["total_default_loss"]
+/ q2_summary["default_count"].where(
+q2_summary["default_count"] > 0
+)
+)
+
+# Combine frequency and severity by calculating the average
+# default loss across all loans within each industry.
+q2_summary["default_loss_per_loan"] = (
+q2_summary["total_default_loss"]
+/ q2_summary["loan_count"]
+)
+
+# Normalize default losses by original loan amounts to account
+# for differences in total lending exposure across industries.
+q2_summary["default_loss_pct"] = (
+q2_summary["total_default_loss"]
+/ q2_summary["total_loan_amount"] * 100
+)
+
+# Rank industries by observed default loss per loan.
+q2_summary = q2_summary.sort_values(
+"default_loss_per_loan",
+ascending=False
+).reset_index(drop=True)
+
+print("\nQ2 - Default frequency by industry:")
+print(q2_summary[[
+"industry",
+"loan_count",
+"default_count",
+"observed_default_rate"
+]].round(2).to_string(index=False))
+
+print("\nQ2 - Loss severity and loss per loan:")
+print(q2_summary[[
+"industry",
+"average_loss_per_default",
+"default_loss_per_loan",
+"default_loss_pct"
+]].round(2).to_string(index=False))
+
+# Reconcile the industry totals with the overall portfolio.
+print("\nQ2 - Validation:")
+print(f"Total loans: {q2_summary['loan_count'].sum():,}")
+print(f"Total defaults: {q2_summary['default_count'].sum():,}")
+print(f"Total default losses: ${q2_summary['total_default_loss'].sum():,.2f}")
+
+# Calculate portfolio benchmarks for comparing industry risk.
+portfolio_loss_per_default = (
+total_default_loss / df["default_flag"].sum()
+)
+
+portfolio_loss_per_loan = total_default_loss / total_loans
+
+print("\nQ2 - Portfolio benchmarks:")
+print(f"Observed default rate: {overall_default_rate:.2f}%")
+print(f"Average loss per default: ${portfolio_loss_per_default:,.2f}")
+print(f"Average default loss per loan: ${portfolio_loss_per_loan:,.2f}")
+
+# Visualize the two components of credit risk and their
+# combined effect using a consistent industry ranking.
+industries = q2_summary["industry"]
+
+fig, axes = plt.subplots(
+    1, 3,
+    figsize=(15, 6),
+    sharey=True
+)
+
+# Panel 1: Default frequency.
+frequency_bars = axes[0].barh(
+    industries,
+    q2_summary["observed_default_rate"],
+    color="#CC6677"
+)
+
+axes[0].set_title("Default Frequency")
+axes[0].set_xlabel("Observed Default Rate (%)")
+axes[0].set_ylabel("Industry")
+
+axes[0].bar_label(
+    frequency_bars,
+    fmt="%.2f%%",
+    padding=3,
+    fontsize=9
+)
+
+axes[0].set_xlim(
+    0, q2_summary["observed_default_rate"].max() * 1.25
+)
+
+# Panel 2: Average dollar loss per default.
+severity_bars = axes[1].barh(
+    industries,
+    q2_summary["average_loss_per_default"] / 1000,
+    color="#4477AA"
+)
+
+axes[1].set_title("Loss Severity")
+axes[1].set_xlabel("Average Loss per Default ($ Thousands)")
+
+axes[1].bar_label(
+    severity_bars,
+    fmt="$%.1fk",
+    padding=3,
+    fontsize=9
+)
+
+axes[1].set_xlim(
+    0, q2_summary["average_loss_per_default"].max() / 1000 * 1.25
+)
+
+# Panel 3: Combined effect of frequency and severity.
+loss_bars = axes[2].barh(
+    industries,
+    q2_summary["default_loss_per_loan"] / 1000,
+    color="#555555"
+)
+
+axes[2].set_title("Combined Credit Loss")
+axes[2].set_xlabel("Default Loss per Loan ($ Thousands)")
+
+axes[2].bar_label(
+    loss_bars,
+    fmt="$%.2fk",
+    padding=3,
+    fontsize=9
+)
+
+axes[2].set_xlim(
+    0, q2_summary["default_loss_per_loan"].max() / 1000 * 1.25
+)
+
+# Keep the same descending risk ranking across all panels.
+axes[0].invert_yaxis()
+
+# Add light gridlines to support comparisons.
+for ax in axes:
+    ax.set_axisbelow(True)
+    ax.grid(axis="x", alpha=0.2)
+
+fig.suptitle(
+    "Industry Credit Risk: Default Frequency and Loss Severity",
+    fontsize=15,
+    fontweight="bold"
+)
+
+plt.tight_layout()
+plt.savefig(
+    "charts/q2_industry_credit_risk.png",
+    dpi=150,
+    bbox_inches="tight"
+)
+plt.show()
+
+# Finding:
+# Restaurants generated the highest default loss per loan at
+# $11,595.04, more than twice the portfolio average of $5,464.70.
+# Despite having a slightly lower average loss per default than
+# Healthcare, Restaurants generated nearly four times as much
+# default loss per loan, primarily due to their substantially
+# higher observed default rate of 19.77% versus 5.03%.
