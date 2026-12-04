@@ -656,3 +656,148 @@ plt.show()
 # Healthcare, Restaurants generated nearly four times as much
 # default loss per loan, primarily due to their substantially
 # higher observed default rate of 19.77% versus 5.03%.
+
+# ── 7. BUSINESS QUESTION 3 ────────────────────────────────────
+# How concentrated are the lender's default losses in its
+# largest loan exposures?
+
+# Rank all loans by original loan amount, not by default loss.
+# Loan ID provides a consistent ordering when loan amounts tie.
+q3_df = df.sort_values(
+    ["loan_amount", "loan_id"],
+    ascending=[False, True]
+).reset_index(drop=True)
+
+# Examine approximately the largest 10% and 20% of loans
+# by count. Compare their shares of lending and default losses.
+for cutoff in [0.10, 0.20]:
+
+    group_count = round(len(q3_df) * cutoff)
+    largest_loans = q3_df.head(group_count)
+
+    loan_share = (
+        len(largest_loans) / total_loans * 100
+)
+
+    exposure_share = (
+        largest_loans["loan_amount"].sum()
+        / total_loan_amount * 100
+)
+
+    loss_share = (
+        largest_loans["default_loss"].sum()
+        / total_default_loss * 100
+)
+
+    concentration_ratio = loss_share / exposure_share
+
+    print(f"\nQ3 - Largest {cutoff:.0%} of loans:")
+    print(f"Number of loans: {group_count:,}")
+    print(f"Minimum loan amount: ${largest_loans['loan_amount'].min():,.2f}")
+    print(f"Share of portfolio loans: {loan_share:.2f}%")
+    print(f"Total loan amount: ${largest_loans['loan_amount'].sum():,.2f}")
+    print(f"Share of total loan amounts: {exposure_share:.2f}%")
+    print(f"Total default losses: ${largest_loans['default_loss'].sum():,.2f}")
+    print(f"Share of total default losses: {loss_share:.2f}%")
+    print(f"Loss concentration ratio: {concentration_ratio:.2f}x")
+
+# Verify that sorting preserves the entire cleaned portfolio.
+print("\nQ3 - Validation:")
+print(f"Total loans: {len(q3_df):,}")
+print(f"Total loan amount: ${q3_df['loan_amount'].sum():,.2f}")
+print(f"Total default losses: ${q3_df['default_loss'].sum():,.2f}")
+
+# Prepare concentration metrics for the visualization.
+# Calculate each share directly from the ranked loan data.
+q3_chart_data = []
+
+for cutoff in [0.10, 0.20]:
+    group_count = round(len(q3_df) * cutoff)
+    largest_loans = q3_df.head(group_count)
+
+    q3_chart_data.append({
+        "loan_group": f"Largest {cutoff:.0%}",
+        "loan_share": len(largest_loans) / total_loans * 100,
+        "exposure_share": (
+            largest_loans["loan_amount"].sum()
+            / total_loan_amount * 100
+        ),
+        "loss_share": (
+            largest_loans["default_loss"].sum()
+            / total_default_loss * 100
+        )
+    })
+
+q3_summary = pd.DataFrame(q3_chart_data)
+
+# Compare loan count, lending exposure, and default loss shares.
+x = range(len(q3_summary))
+width = 0.24
+
+fig, ax = plt.subplots(figsize=(10, 6))
+
+loan_bars = ax.bar(
+    [i - width for i in x],
+    q3_summary["loan_share"],
+    width=width,
+    label="Share of loans",
+    color="#888888"
+)
+
+exposure_bars = ax.bar(
+    x,
+    q3_summary["exposure_share"],
+    width=width,
+    label="Share of original loan amounts",
+    color="#4477AA"
+)
+
+loss_bars = ax.bar(
+    [i + width for i in x],
+    q3_summary["loss_share"],
+    width=width,
+    label="Share of default losses",
+    color="#CC6677"
+)
+
+# Display percentage values above each bar.
+for bars in [loan_bars, exposure_bars, loss_bars]:
+    ax.bar_label(
+        bars,
+        fmt="%.2f%%",
+        padding=4,
+        fontsize=10
+    )
+
+ax.set_title(
+    "Default Loss Concentration in the Largest Loans",
+    fontsize=14,
+    fontweight="bold"
+)
+
+ax.set_xlabel("Loan Group Ranked by Original Loan Amount")
+ax.set_ylabel("Share of Portfolio Total (%)")
+ax.set_xticks(x)
+ax.set_xticklabels(q3_summary["loan_group"])
+ax.set_ylim(0, 60)
+ax.legend(loc="upper left")
+ax.set_axisbelow(True)
+ax.grid(axis="y", alpha=0.2)
+
+plt.tight_layout()
+plt.savefig(
+    "charts/q3_default_loss_concentration.png",
+    dpi=150,
+    bbox_inches="tight"
+)
+plt.show()
+
+# Finding:
+# The largest 20% of loans accounted for $11.74 million in
+# default losses, representing 43.35% of total portfolio default
+# losses but 47.37% of original loan amounts. Although default
+# losses were concentrated among larger loans, concentration
+# ratios of 0.93x and 0.92x for the largest 10% and 20%,
+# respectively, indicate that neither group generated
+# disproportionately high default losses relative to its share
+# of original lending.
