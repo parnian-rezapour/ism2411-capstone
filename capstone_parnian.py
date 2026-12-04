@@ -283,3 +283,184 @@ print(f"Total loan amount: ${total_loan_amount:,.2f}")
 print(f"Total reported profit: ${total_profit:,.2f}")
 print(f"Observed default rate: {overall_default_rate:.2f}%")
 print(f"Total default losses: ${total_default_loss:,.2f}")
+
+# ── 5. BUSINESS QUESTION 1 ────────────────────────────────────
+# Does the lender's higher pricing for borrowers with lower credit
+# scores actually offset their higher default risk and losses?
+
+# Use only loans with observed credit scores so imputed scores
+# do not influence comparisons between credit score groups.
+q1_df = df[df["credit_score_imputed"] == False].copy()
+
+# Create credit score groups for comparing pricing and loan outcomes.
+# These analytical ranges are ordered from lower to higher scores.
+q1_df["credit_score_group"] = pd.cut(
+q1_df["credit_score"],
+bins=[0, 650, 700, 750, float("inf")],
+labels=["Below 650", "650-699", "700-749", "750+"],
+right=False
+)
+
+print("\nBusiness Question 1 - Credit score group counts:")
+print(q1_df["credit_score_group"].value_counts().sort_index())
+
+print("\nTotal loans included in Business Question 1:")
+print(len(q1_df))
+
+print("\nLoans without a credit score group:")
+print(q1_df["credit_score_group"].isna().sum())
+
+# Aggregate pricing, defaults, loan amounts, and reported profit
+# for each credit score group.
+q1_summary = (
+q1_df.groupby("credit_score_group", observed=True)
+.agg(
+loan_count=("loan_id", "count"),
+average_interest_rate=("interest_rate", "mean"),
+default_count=("default_flag", "sum"),
+total_loan_amount=("loan_amount", "sum"),
+total_reported_profit=("profit", "sum"),
+total_default_loss=("default_loss", "sum")
+)
+.reset_index()
+)
+
+# Calculate the percentage of loans classified as Default.
+q1_summary["observed_default_rate"] = (
+q1_summary["default_count"] / q1_summary["loan_count"] * 100
+)
+
+# Recover reported profit from non-defaulted loans by adding
+# default losses back to total reported profit.
+q1_summary["non_default_profit"] = (
+q1_summary["total_reported_profit"]
++ q1_summary["total_default_loss"]
+)
+
+# Express profits and losses as percentages of total loan amounts
+# to make comparisons fair across groups of different sizes.
+q1_summary["non_default_profit_pct"] = (
+q1_summary["non_default_profit"]
+/ q1_summary["total_loan_amount"] * 100
+)
+
+q1_summary["default_loss_pct"] = (
+q1_summary["total_default_loss"]
+/ q1_summary["total_loan_amount"] * 100
+)
+
+q1_summary["net_profit_pct"] = (
+q1_summary["total_reported_profit"]
+/ q1_summary["total_loan_amount"] * 100
+)
+
+# Display pricing and default frequency by credit score group.
+print("\nQ1 - Pricing and default frequency:")
+print(q1_summary[[
+"credit_score_group",
+"loan_count",
+"average_interest_rate",
+"default_count",
+"observed_default_rate"
+]].round(2).to_string(index=False))
+
+# Display profitability and losses relative to loan amounts.
+print("\nQ1 - Profit and loss as percentages of loan amounts:")
+print(q1_summary[[
+"credit_score_group",
+"non_default_profit_pct",
+"default_loss_pct",
+"net_profit_pct"
+]].round(2).to_string(index=False))
+
+# Verify that aggregation preserves the Q1 analysis population.
+print("\nQ1 - Total loans after aggregation:")
+print(q1_summary["loan_count"].sum())
+
+# Visualize pricing, default frequency, and profitability
+# across credit score groups using two related bar charts.
+groups = q1_summary["credit_score_group"]
+x = range(len(groups))
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13, 6))
+
+# Panel 1: Compare interest rates and observed default rates.
+ax1.bar(
+[i - 0.18 for i in x],
+q1_summary["average_interest_rate"],
+width=0.36,
+label="Average interest rate",
+color="#4477AA"
+)
+
+ax1.bar(
+[i + 0.18 for i in x],
+q1_summary["observed_default_rate"],
+width=0.36,
+label="Observed default rate",
+color="#CC6677"
+)
+
+ax1.set_title("Pricing and Default Frequency")
+ax1.set_xlabel("Credit Score Group")
+ax1.set_ylabel("Rate (%)")
+ax1.set_xticks(x)
+ax1.set_xticklabels(groups)
+ax1.legend()
+
+# Panel 2: Compare non-default profit, default losses,
+# and net reported profit relative to original loan amounts.
+ax2.bar(
+[i - 0.25 for i in x],
+q1_summary["non_default_profit_pct"],
+width=0.25,
+label="Non-default profit",
+color="#4477AA"
+)
+
+ax2.bar(
+x,
+-q1_summary["default_loss_pct"],
+width=0.25,
+label="Default losses",
+color="#CC6677"
+)
+
+net_bars = ax2.bar(
+[i + 0.25 for i in x],
+q1_summary["net_profit_pct"],
+width=0.25,
+label="Net reported profit",
+color="#555555"
+)
+
+ax2.axhline(0, color="black", linewidth=0.8)
+ax2.set_title("Profitability After Default Losses")
+ax2.set_xlabel("Credit Score Group")
+ax2.set_ylabel("Percentage of Original Loan Amount (%)")
+ax2.set_xticks(x)
+ax2.set_xticklabels(groups)
+ax2.bar_label(net_bars, fmt="%.2f%%", padding=3, fontsize=9)
+ax2.legend(loc="lower right")
+
+fig.suptitle(
+"Credit Risk, Loan Pricing, and Reported Profitability",
+fontsize=15,
+fontweight="bold"
+)
+
+plt.tight_layout()
+plt.savefig(
+"charts/q1_credit_risk_pricing.png",
+dpi=150,
+bbox_inches="tight"
+)
+plt.show()
+
+# Finding:
+# Higher interest rates did not offset observed default losses
+# for either credit score group below 700. Despite charging an
+# average interest rate of 12.88% to borrowers with scores below
+# 650, the lender recorded a net loss of 3.30% of original loan
+# amounts, compared with a net profit of 1.91% for borrowers
+# with scores of 750 or higher, who were charged only 7.19%.
